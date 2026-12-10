@@ -1,0 +1,49 @@
+name: Build and test
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: nginx 1.31.11
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    env:
+      NGINX_VERSION: '1.31.11'
+      TEST_NGINX_SLEEP: '0.006'
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y --no-install-recommends build-essential libpcre2-dev \
+            libredis-perl redis-server wget zlib1g-dev
+
+      - name: Build nginx and the Redis module
+        run: |
+          wget -q "https://nginx.org/download/nginx-$NGINX_VERSION.tar.gz"
+          tar -xzf "nginx-$NGINX_VERSION.tar.gz"
+          cd "nginx-$NGINX_VERSION"
+
+          ./configure --with-debug --add-module="$GITHUB_WORKSPACE"
+          make -j"$(nproc)"
+          objs/nginx -V
+
+      - name: Run tests
+        run: |
+          export TEST_NGINX_BINARY="$PWD/nginx-$NGINX_VERSION/objs/nginx"
+          perl -MRedis -e 1
+          command -v redis-server
+          prove -I"$PWD/t" t/*.t
