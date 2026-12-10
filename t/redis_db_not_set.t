@@ -56,5 +56,17 @@ http {
 
 EOF
 
+$t->run_daemon('redis-server', '--bind', '127.0.0.1', '--port', '8081',
+	'--save', '', '--dir', $t->testdir(),
+	'--logfile', $t->testdir() . '/redis.log');
+
+$t->waitforsocket('127.0.0.1:8081') or die "Can't start redis";
+
+my $redis = Redis->new(server => '127.0.0.1:8081');
+$redis->set('/' => 'db-zero');
+$redis->select(1);
+$redis->set('/' => 'db-one');
+
 $t->run();
+like(http_get('/'), qr/\r\n\r\ndb-zero\z/, 'uses Redis database 0 by default');
 
